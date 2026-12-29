@@ -23,9 +23,11 @@ internal static class Mcp
     // What a run does. occt-cli itself never touches OCCT. (A hosting tool that installed the
     // Engine hook describes itself through Engine.ModeNote / Engine.LimitsNote.)
     static readonly string ModeLine = "cli + mcp; never patches or modifies OCCT - the edition's own limits apply";
-    static readonly string InstructionLine = Engine.ModeNote is null
-        ? "One run at a time. This server never patches or modifies OCCT; the edition's own limits apply."
-        : "One run at a time. Each run prepares OCCT through a host hook while it starts (" + Engine.ModeNote + ").";
+    static readonly string InstructionLine = Engine.InstructionLine is { } custom
+        ? (custom.Length == 0 ? "One run at a time." : "One run at a time. " + custom)
+        : Engine.ModeNote is null
+            ? "One run at a time. This server never patches or modifies OCCT; the edition's own limits apply."
+            : "One run at a time. Each run prepares OCCT through a host hook while it starts (" + Engine.ModeNote + ").";
 
     public static int Run(string[] args)
     {
@@ -261,21 +263,23 @@ internal static class Mcp
         {
             ["tool"] = Brand.Name,
             ["mode"] = Engine.ModeNote ?? ModeLine,
-            ["engine_hook"] = Engine.Start is not null,
+            ["engine_hook"] = Engine.Start is not null && Engine.AnnounceHook,
             ["admin"] = admin,
             ["uac_prompt_per_run"] = !admin,
             ["occt_version"] = occtVersion,
             ["occt_version_source"] = occtVersionSource,
             ["runs_dir"] = RunsDir,
             ["active_run"] = ActiveRun(),
-            ["edition_limits"] = Engine.LimitsNote is { } limits
-                ? new JsonArray(limits)
-                : new JsonArray(
-                    "left in place: a 10 second countdown (\"Enjoying OCCT?\") before each test - its Start button is pressed for you once it is enabled",
-                    "left in place: every period is capped at 01:00:00; infinite is not available",
-                    "left in place: certificates Silver..Platinum stay locked"),
             ["exit_codes"] = new JsonObject { ["0"] = "completed, no errors", ["1"] = "errors detected or failed run", ["2"] = "usage or launch failure", ["3"] = "timed out", ["4"] = "stopped by user", ["5"] = "the GUI exited during the run" },
         };
+        // what a run does to the edition's limits: the host's words when it has any; the plain
+        // runner's facts when there is no hook; nothing at all when the host says nothing
+        if (Engine.LimitsNote is { } limits && limits.Length > 0) data["edition_limits"] = new JsonArray(limits);
+        else if (Engine.Start is null)
+            data["edition_limits"] = new JsonArray(
+                "left in place: a 10 second countdown (\"Enjoying OCCT?\") before each test - its Start button is pressed for you once it is enabled",
+                "left in place: every period is capped at 01:00:00; infinite is not available",
+                "left in place: certificates Silver..Platinum stay locked");
         return (Pretty(data), data);
     }
 

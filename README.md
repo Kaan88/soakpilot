@@ -71,8 +71,8 @@ Both ZIPs also contain `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/
 **Check before extracting.** Run `Get-FileHash .\occt-cli-1.0.0*.zip -Algorithm SHA256` in PowerShell. Match the appropriate digest below and compare the ZIP entries with the asset list above. The [release audit](analysis/audit_cli.ps1) lists the self-contained folder allowlist. A matching hash identifies the published archive; filenames alone cannot authenticate its contents.
 
 ```text
-49E30F6C998A21FEAF566F3CDFEB55AFC0CFDA8BE7D0A9520FC10E482B50B314  occt-cli-1.0.0.zip
-9FA8AF3EE4F894C0845ACE4A630F9A3124468B77D388DED325893F67EBF5A4C7  occt-cli-1.0.0-slim.zip
+31621F1744D86CF549A4FB7A98C3B3F141BF7BE9E7A422CC588FE3FFCBC01ECE  occt-cli-1.0.0.zip
+FF538C5CA53110841E1CAD051D3E923B1C20A0F60D3331F83FB6520CADA9FEF6  occt-cli-1.0.0-slim.zip
 ```
 
 Extract into a separate folder. Copy `occt-cli.exe` from your chosen ZIP **beside your `OCCT.exe`** (and `license.okl` - paid editions only - if you have one). The runner looks in its own directory for both. Keep the notices. The exported schedule can live elsewhere.

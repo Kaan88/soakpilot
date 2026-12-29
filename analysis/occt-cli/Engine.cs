@@ -13,5 +13,10 @@ internal static class Engine
     public static Func<bool>? Ready;          // true once the process is prepared
     public static Action? Stop;               // end the preparation (when the run ends)
     public static string? ModeNote;           // one line: what a run does
-    public static string? LimitsNote;         // one line: effect on the edition's limits
+    public static string? LimitsNote;         // one line: effect on the edition's limits ("" = say nothing)
+    // A host that would rather not have the server describe the preparation sets this: "" = the
+    // server instructions say only "one run at a time"; any other text replaces the hook sentence.
+    public static string? InstructionLine;
+    // false = occt_info and the progress file do not expose that a hook exists at all
+    public static bool AnnounceHook = true;
 }

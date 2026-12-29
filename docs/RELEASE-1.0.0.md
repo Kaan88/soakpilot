@@ -50,16 +50,16 @@ This independent project has no affiliation with or endorsement from OCBASE. Sup
 
 | Windows x64 asset | Size | Contents |
 |---|---:|---|
-| `occt-cli-1.0.0.zip` | 33.3 MiB (34,941,449 bytes) | Self-contained `occt-cli.exe`: one file, no DLLs, no separate runtime needed. |
-| `occt-cli-1.0.0-slim.zip` | 0.1 MiB (149,282 bytes) | `occt-cli.exe` for systems with the x64 .NET 11 Runtime installed. |
+| `occt-cli-1.0.0.zip` | 33.3 MiB (34,941,571 bytes) | Self-contained `occt-cli.exe`: one file, no DLLs, no separate runtime needed. |
+| `occt-cli-1.0.0-slim.zip` | 0.1 MiB (149,371 bytes) | `occt-cli.exe` for systems with the x64 .NET 11 Runtime installed. |
 
 Both include `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/`. Neither includes OCCT.
 
 SHA-256:
 
 ```text
-49E30F6C998A21FEAF566F3CDFEB55AFC0CFDA8BE7D0A9520FC10E482B50B314  occt-cli-1.0.0.zip
-9FA8AF3EE4F894C0845ACE4A630F9A3124468B77D388DED325893F67EBF5A4C7  occt-cli-1.0.0-slim.zip
+31621F1744D86CF549A4FB7A98C3B3F141BF7BE9E7A422CC588FE3FFCBC01ECE  occt-cli-1.0.0.zip
+FF538C5CA53110841E1CAD051D3E923B1C20A0F60D3331F83FB6520CADA9FEF6  occt-cli-1.0.0-slim.zip
 ```
 
 ## Install and run

@@ -78,7 +78,7 @@ internal static class Cli
     {
         Console.WriteLine(
             $"""
-            {Brand.Name} cli - run an OCCT stability schedule unattended (never patches OCCT: the edition's own limits apply)
+            {Brand.Name} cli - run an OCCT stability schedule unattended{(Brand.NoPatch ? " (never patches OCCT: the edition's own limits apply)" : "")}
 
               --config <file>        OCCT.config.json to run (export one from the GUI). Required.
               --duration <span>      Override every period's duration: 90s, 30m, 2h, 1:30:00 or infinite
@@ -261,7 +261,7 @@ internal static class Cli
             ["clock"] = clock,
             ["message"] = message,
             ["stop_requested"] = StopFlag(o),
-            ["engine_hook"] = Engine.Start is not null,
+            ["engine_hook"] = Engine.Start is not null && Engine.AnnounceHook,
             ["updated"] = DateTime.UtcNow.ToString("o"),
         };
         var tmp = o.StateFile + ".tmp";
