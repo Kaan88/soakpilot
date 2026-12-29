@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#111533"/>
+  <g transform="translate(88 192)">
+    <rect width="256" height="256" rx="56" fill="#202650"/>
+    <g fill="none" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+      <path stroke="#F5F7FF" d="M202 174a87 87 0 1 1 0-92"/>
+      <path stroke="#F5F7FF" d="M204 42v42h-42"/>
+      <path stroke="#56DFED" d="M76 138h26l18-45 24 78 17-43h54"/>
+    </g>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="397" y="332" font-weight="700" font-size="116" fill="#F5F7FF">Soakpilot</text>
+    <text x="404" y="401" font-size="29" fill="#56DFED">Run OCCT stability schedules through the Windows GUI.</text>
+  </g>
+</svg>

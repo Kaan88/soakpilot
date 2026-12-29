@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="256" height="256" viewBox="0 0 256 256">
+  <title>Soakpilot</title>
+  <rect width="256" height="256" rx="56" fill="#202650"/>
+  <g fill="none" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#F5F7FF" d="M202 174a87 87 0 1 1 0-92"/>
+    <path stroke="#F5F7FF" d="M204 42v42h-42"/>
+    <path stroke="#56DFED" d="M76 138h26l18-45 24 78 17-43h54"/>
+  </g>
+</svg>
