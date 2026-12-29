@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- occt-cli: command-line runner + MCP server for OCCT stability tests.
+       Self-contained project: it references nothing from any other tool in this repository and
+       contains no code that patches, attaches to or modifies OCCT. OCCT is driven through UI
+       Automation only. Published with analysis\publish.ps1 (-Only cli). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ToolName>occt-cli</ToolName>
+    <AssemblyName>$(ToolName)</AssemblyName>
+    <RootNamespace>OcctCli</RootNamespace>
+    <Product>OCCT CLI</Product>
+    <Company>OCCT CLI</Company>
+    <AssemblyTitle>OCCT CLI</AssemblyTitle>
+    <AssemblyDescription>Command-line runner and MCP server for OCCT stability tests (never patches OCCT)</AssemblyDescription>
+    <Version>1.0.0</Version>
+    <Quiet>false</Quiet>
+    <Patch>false</Patch>
+    <ApplicationManifest>app.cli.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1416;WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="Quiet" Value="$(Quiet)" />
+    <AssemblyMetadata Include="Patch" Value="$(Patch)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- UI Automation (System.Windows.Automation) ships in the Windows desktop framework.
+         Referenced directly rather than via UseWPF: UseWPF drags WPF's native shims into the
+         single-file bundle as managed assemblies (DirectWriteForwarder -> BadImageFormat). -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
+  </ItemGroup>
+
+  <!-- The managed UI Automation client pulls in WPF's DirectWriteForwarder.dll, a mixed-mode
+       assembly. Mixed-mode assemblies cannot be loaded from a single-file bundle, so this one
+       shim is kept as a loose file next to the executable (the deliverable is 2 files). -->
+  <Target Name="KeepMixedModeShimLoose" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="GenerateSingleFileBundle">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'DirectWriteForwarder'" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
+</Project>

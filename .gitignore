@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+out/
+cli-profile/
+*.log
+*.failed.png
+*.zip
