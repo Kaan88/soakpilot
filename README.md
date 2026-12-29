@@ -66,7 +66,7 @@ You need **Windows 10 or 11 x64**, an interactive desktop and [your own OCCT ins
 | `occt-cli-1.0.0.zip` | 33.3 MiB | Self-contained: a single `occt-cli.exe`, no separate runtime and no DLLs. |
 | `occt-cli-1.0.0-slim.zip` | 0.1 MiB | `occt-cli.exe` only as application code. Requires the [Windows x64 .NET 11 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). |
 
-Both ZIPs also contain `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/` with .NET and System.Drawing.Common licence texts and notices.
+Both ZIPs also contain `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/` with the .NET runtime's licence texts and notices.
 
 **Check before extracting.** Run `Get-FileHash .\occt-cli-1.0.0*.zip -Algorithm SHA256` in PowerShell. Match the appropriate digest below and compare the ZIP entries with the asset list above. The [release audit](analysis/audit_cli.ps1) lists the self-contained folder allowlist. A matching hash identifies the published archive; filenames alone cannot authenticate its contents.
 
