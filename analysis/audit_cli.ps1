@@ -89,7 +89,7 @@ if (Test-Path (Join-Path $rel 'occt-cli.exe')) {
 Write-Output ''
 Write-Output '=== 5. RELEASE FOLDERS AGAINST THE ALLOWLIST ==='
 if (-not (Test-Path (Join-Path $root 'dist\release'))) { Write-Output 'dist\release not published yet'; return }
-$allowed = @('occt-cli.exe', 'DirectWriteForwarder.dll', 'ijwhost.dll', 'vcruntime140_cor3.dll', 'PresentationNative_cor3.dll', 'wpfgfx_cor3.dll', 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'README.txt', 'LICENSE.txt', 'NOTICES.txt')
+$allowed = @('occt-cli.exe', 'README.txt', 'LICENSE.txt', 'NOTICES.txt')
 foreach ($folder in 'occt-cli', 'occt-cli-slim') {
     $dir = Join-Path $root "dist\release\$folder"
     if (-not (Test-Path $dir)) { continue }

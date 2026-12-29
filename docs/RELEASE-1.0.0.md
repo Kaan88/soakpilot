@@ -50,16 +50,16 @@ This independent project has no affiliation with or endorsement from OCBASE. Sup
 
 | Windows x64 asset | Size | Contents |
 |---|---:|---|
-| `occt-cli-1.0.0.zip` | 63.5 MiB (66,606,676 bytes) | Self-contained `occt-cli.exe` plus seven `.dll` files (Microsoft's UI Automation native components). No separate runtime needed. |
-| `occt-cli-1.0.0-slim.zip` | 0.1 MiB (131,969 bytes) | `occt-cli.exe` for systems with the x64 .NET 11 Desktop Runtime installed. |
+| `occt-cli-1.0.0.zip` | 33.3 MiB (34,941,449 bytes) | Self-contained `occt-cli.exe`: one file, no DLLs, no separate runtime needed. |
+| `occt-cli-1.0.0-slim.zip` | 0.1 MiB (149,282 bytes) | `occt-cli.exe` for systems with the x64 .NET 11 Runtime installed. |
 
 Both include `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/`. Neither includes OCCT.
 
 SHA-256:
 
 ```text
-60D922D5D73CDB5A5F8B106136FC297110051B758DC351DCA2046155F53A5948  occt-cli-1.0.0.zip
-7FF97CD80AA3AEF420C7CE86E7C044152B932FC3AB097107B65013D22B9EEA79  occt-cli-1.0.0-slim.zip
+49E30F6C998A21FEAF566F3CDFEB55AFC0CFDA8BE7D0A9520FC10E482B50B314  occt-cli-1.0.0.zip
+9FA8AF3EE4F894C0845ACE4A630F9A3124468B77D388DED325893F67EBF5A4C7  occt-cli-1.0.0-slim.zip
 ```
 
 ## Install and run
@@ -69,7 +69,7 @@ On Windows 10/11 x64, open OCCT, review and accept its licence if you agree, exp
 Full package:
 
 ```powershell
-Expand-Archive .\occt-cli-1.0.0.zip .\soakpilot-full -ErrorAction Stop; Copy-Item .\soakpilot-full\occt-cli.exe,.\soakpilot-full\*.dll -Destination 'C:\Tools\OCCT\'
+Expand-Archive .\occt-cli-1.0.0.zip .\soakpilot-full -ErrorAction Stop; Copy-Item .\soakpilot-full\occt-cli.exe -Destination 'C:\Tools\OCCT\'
 ```
 
 Slim:
@@ -98,7 +98,7 @@ Author's checks on unmodified OCCT 18.0.4.99 Personal, one-minute periods, light
 | Two-period schedule | Two sessions in order, both exit 0, aggregate `RESULT ... periods=2`. |
 | `--screenshot`, `--report-dir`, `--keep-open` | PNG written; folder created; OCCT left open until closed, then exit 0. |
 | Non-elevated terminal | One UAC prompt; progress relayed; run completed. |
-| Machine without WPF native files on its `PATH` | UI Automation initialises with the full package. |
+| Clean `PATH` (no developer tools on it) | UI Automation initialises and the run completes with the full package. |
 | MCP | Start → wait (exit 0), stop (exit 4 within 4 seconds), restart, list. No OCCT window left behind. |
 | Free edition | Countdown honoured, one-hour cap and locked certificates unchanged. |
 

@@ -39,17 +39,13 @@ Requirements
     terms accepted by you, and a schedule exported from the Stability Test tab
     (OCCT.config.json). This tool does not accept the licence for you.
   - Windows 10/11 x64. The full package needs nothing else; the slim package needs the
-    .NET 11 Desktop Runtime (https://dotnet.microsoft.com/download/dotnet/11.0).
+    .NET 11 Runtime (https://dotnet.microsoft.com/download/dotnet/11.0).
 
 Files
 -----
-Full package (nothing else to install - keep these files together):
-  occt-cli.exe, DirectWriteForwarder.dll, ijwhost.dll, vcruntime140_cor3.dll,
-  PresentationNative_cor3.dll, wpfgfx_cor3.dll, D3DCompiler_47_cor3.dll, PenImc_cor3.dll
-  (the seven .dll files are Microsoft's UI Automation / WPF native components, see
-  NOTICES.txt), README.txt, LICENSE.txt, NOTICES.txt, licenses\
-Slim package (.NET 11 Desktop Runtime required): occt-cli.exe plus the text files.
-Put the application files beside your OCCT.exe (and license.okl - paid editions only - if you have one).
+Full package (nothing else to install): occt-cli.exe, README.txt, LICENSE.txt, NOTICES.txt,
+  licenses\ - a single executable, no DLLs (UI Automation is provided by Windows itself).
+Slim package (.NET 11 Runtime required): occt-cli.exe plus the text files.
 
 Command line
 ------------
@@ -147,7 +143,7 @@ Notes and limits
     line may be late or missing. The final result is always read after the test ends.
   - A crash is reported as soon as the run's clock stops; you do not wait for the full
     test length.
-  - Keep the full package's files together: the seven .dll files beside the exe are Microsoft's UI Automation native components, resolved from the application directory.
+  - The executable is self-contained: one file, no DLLs, no runtime to install (UI Automation comes from Windows).
 
 Verified on OCCT 18.0.4.99 (Personal, unpatched; light settings: memory 5 %, 3D 20 %,
 VRAM 10 %, Monitoring-Only; never the CPU test at full load):

@@ -2,26 +2,21 @@ Third-party notices
 ===================
 
 occt-cli's own code is MIT-licensed (see LICENSE.txt). The published occt-cli.exe is a
-self-contained .NET 11 application: it contains the Microsoft .NET runtime and Windows
-Desktop runtime, plus the packages below. Their licence texts are in the licenses\ folder.
-None of them is part of OCCT; this package contains no OCBASE material.
+self-contained .NET 11 application: it contains the Microsoft .NET runtime. Its licence
+texts are in the licenses\ folder. None of them is part of OCCT; this package contains no
+OCBASE material.
 
   licenses\dotnet-runtime-LICENSE.txt                  Microsoft .NET Runtime 11.0
   licenses\dotnet-runtime-THIRD-PARTY-NOTICES.TXT        (Microsoft.NETCore.App.Runtime.win-x64)
                                                        MIT License, Copyright (c) .NET Foundation and Contributors
-
-  licenses\dotnet-desktop-runtime-LICENSE.txt                  Microsoft Windows Desktop Runtime 11.0 (WPF / WinForms -
-                                                               the WindowsDesktop.App runtime pack; DirectWriteForwarder.dll
-                                                               is part of it). MIT License, Copyright (c) .NET Foundation
-                                                               and Contributors. The pack ships no separate third-party
-                                                               notice file; its components' terms are covered by the
-                                                               .NET licence pages below.
-
-  licenses\system.drawing.common-LICENSE.txt           System.Drawing.Common 9.0.0
-  licenses\system.drawing.common-THIRD-PARTY-NOTICES.TXT  MIT License, Copyright (c) .NET Foundation and Contributors
 
 The .NET runtime's own licence terms, including the parts of the Windows runtime that are
 covered by the Microsoft .NET Library License rather than plain MIT, are published by
 Microsoft at https://github.com/dotnet/core/blob/main/license-information.md and
 https://github.com/dotnet/core/blob/main/license-information-windows.md and apply to
 those components as stated there.
+
+UI Automation is provided by Windows itself (UIAutomationCore.dll, an operating-system
+component that is used, not redistributed). The interop code for it is generated at build
+time by Microsoft.Windows.CsWin32 (MIT License, Copyright (c) Microsoft Corporation) from
+the Windows API metadata; neither is part of the published files.

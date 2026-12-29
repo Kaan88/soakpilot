@@ -1,0 +1,10 @@
+CoInitializeEx
+CoCreateInstance
+IUIAutomation
+IUIAutomationElement
+IUIAutomationElementArray
+IUIAutomationCondition
+IUIAutomationCacheRequest
+IUIAutomationInvokePattern
+IUIAutomationSelectionItemPattern
+IUIAutomationWindowPattern

@@ -9,6 +9,7 @@
     <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ToolName>occt-cli</ToolName>
     <AssemblyName>$(ToolName)</AssemblyName>
     <RootNamespace>OcctCli</RootNamespace>
@@ -25,6 +26,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>true</InvariantGlobalization>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <NoWarn>$(NoWarn);CA1416;WPF0001</NoWarn>
   </PropertyGroup>
 
@@ -34,24 +36,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- UI Automation (System.Windows.Automation) ships in the Windows desktop framework.
-         Referenced directly rather than via UseWPF: UseWPF drags WPF's native shims into the
-         single-file bundle as managed assemblies (DirectWriteForwarder -> BadImageFormat). -->
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
-    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
+    <!-- UI Automation through the operating system's COM client (UIAutomationCore.dll). The
+         interop is generated at build time from the list in NativeMethods.txt; nothing from the
+         Windows desktop framework is referenced, so the executable needs no WPF/WinForms files. -->
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.*" PrivateAssets="all" />
   </ItemGroup>
-
-  <!-- The managed UI Automation client pulls in WPF's native stack: DirectWriteForwarder.dll, a
-       mixed-mode assembly, plus its native dependencies (ijwhost.dll, *_cor3.dll). The OS loader
-       resolves a mixed-mode assembly's imports itself and does not look inside the single-file
-       bundle, so these files are kept loose next to the executable - the application directory is
-       always searched first, on every machine and on every launch path (a runas child, a clean
-       PATH). The deliverable is the exe plus these files. -->
-  <Target Name="KeepWpfNativesLoose" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="GenerateSingleFileBundle">
-    <ItemGroup>
-      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" ExcludeFromSingleFile="true"
-                             Condition="'%(Filename)' == 'DirectWriteForwarder' OR '%(Filename)' == 'ijwhost' OR '%(Filename)' == 'vcruntime140_cor3' OR '%(Filename)' == 'PresentationNative_cor3' OR '%(Filename)' == 'wpfgfx_cor3' OR '%(Filename)' == 'D3DCompiler_47_cor3' OR '%(Filename)' == 'PenImc_cor3'" />
-    </ItemGroup>
-  </Target>
 
 </Project>

@@ -2,7 +2,7 @@
 #   .\publish.ps1 [-OcctDir <folder with your OCCT.exe>]
 #     dist\occt-cli                 local working copy (OCCT.exe copied in when -OcctDir is given)
 #     dist\release\occt-cli          the public release, self-contained (allowlist only)
-#     dist\release\occt-cli-slim     the public release, framework-dependent (needs the .NET Desktop Runtime)
+#     dist\release\occt-cli-slim     the public release, framework-dependent (needs the .NET 11 Runtime)
 #     dist\release\occt-cli-<version>[-slim].zip
 param([string]$OcctDir = '')
 $ErrorActionPreference = 'Stop'
@@ -12,7 +12,6 @@ $dist = Join-Path $root 'dist'
 $common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
     '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
     '-p:EnableCompressionInSingleFile=true', '-p:DebugType=none')
-
 function Publish($name, $project, $out, $extra) {
     Write-Host "== publishing $name -> $out"
     Push-Location (Split-Path $project)
@@ -21,7 +20,6 @@ function Publish($name, $project, $out, $extra) {
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $name (exit $LASTEXITCODE)" }
     } finally { Pop-Location }
 }
-
 $out = Join-Path $dist 'occt-cli'
 Publish 'occt-cli' (Join-Path $cliSrc 'occt-cli.csproj') $out @()
 if ($OcctDir -ne '') {
@@ -34,16 +32,14 @@ if ($OcctDir -ne '') {
     }
 }
 Copy-Item (Join-Path $cliSrc 'README.txt') (Join-Path $out 'README.txt') -Force
-
 # ---- public release, self-contained: allowlist only -------------------------------------------
 $rel = Join-Path $dist 'release\occt-cli'
 if (Test-Path $rel) { Remove-Item $rel -Recurse -Force }
 New-Item -ItemType Directory -Path $rel | Out-Null
-foreach ($f in 'occt-cli.exe', 'DirectWriteForwarder.dll', 'ijwhost.dll', 'vcruntime140_cor3.dll', 'PresentationNative_cor3.dll', 'wpfgfx_cor3.dll', 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll') { Copy-Item (Join-Path $out $f) (Join-Path $rel $f) }
+foreach ($f in 'occt-cli.exe') { Copy-Item (Join-Path $out $f) (Join-Path $rel $f) }
 Copy-Item (Join-Path $cliSrc 'README.txt') (Join-Path $rel 'README.txt')
 Copy-Item (Join-Path $cliSrc 'LICENSE.txt') (Join-Path $rel 'LICENSE.txt')
 Copy-Item (Join-Path $cliSrc 'NOTICES.txt') (Join-Path $rel 'NOTICES.txt')
-
 # the licence texts of everything bundled into the self-contained executable, from the
 # NuGet cache (runtime packs and packages the build actually resolved)
 $assets = Get-Content (Join-Path $cliSrc 'obj\project.assets.json') -Raw
@@ -61,8 +57,6 @@ function Add-Licences($packId, $prefix) {
     Write-Host "   licences: $packId $ver"
 }
 Add-Licences 'Microsoft.NETCore.App.Runtime.win-x64' 'dotnet-runtime'
-Add-Licences 'Microsoft.WindowsDesktop.App.Runtime.win-x64' 'dotnet-desktop-runtime'
-Add-Licences 'System.Drawing.Common' 'system.drawing.common'
 $version = (Get-Item (Join-Path $out 'occt-cli.exe')).VersionInfo.ProductVersion
 $zip = Join-Path $dist "release\occt-cli-$version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -70,8 +64,7 @@ Compress-Archive -Path (Join-Path $rel '*') -DestinationPath $zip
 Write-Host "== release staged: $rel"
 Get-ChildItem $rel | ForEach-Object { Write-Host ("   {0,-28} {1,10}" -f $_.Name, $_.Length) }
 Write-Host "== zip: $zip"
-
-# ---- public release, framework-dependent: needs the .NET Desktop Runtime 11 ----------------
+# ---- public release, framework-dependent: needs the .NET 11 Runtime ----------------
 $slim = Join-Path $dist 'release\occt-cli-slim'
 if (Test-Path $slim) { Remove-Item $slim -Recurse -Force }
 Push-Location $cliSrc

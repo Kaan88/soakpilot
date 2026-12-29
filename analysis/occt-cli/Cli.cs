@@ -1,12 +1,9 @@
 using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using System.Windows.Automation;
+using Windows.Win32.UI.Accessibility;
 
 // occt-cli: run an OCCT stability schedule unattended.
 //
@@ -48,14 +45,8 @@ internal static class Cli
         public bool NoElevate;
     }
 
-    [DllImport("user32.dll")] static extern IntPtr GetWindowRect(IntPtr h, out RECT r);
-    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr h);
-    [DllImport("kernel32.dll")] static extern void SetLastError(uint code);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     static extern bool CreateHardLinkW(string newFile, string existingFile, IntPtr reserved);
-    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
     static void Say(string s)
     {
@@ -64,11 +55,8 @@ internal static class Cli
         Program.LogFile("cli: " + s);
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern IntPtr LoadLibraryW(string name);
-
     // Hidden support option: writes what the launch environment looks like and whether the UI
-    // Automation client's native shim loads here. Nothing else is started.
+    // Automation client can be created here. Nothing else is started.
     static void Diagnose(string file)
     {
         var sb = new StringBuilder();
@@ -79,26 +67,7 @@ internal static class Cli
             L($"exe {Environment.ProcessPath}  cwd {Environment.CurrentDirectory}");
             L($"TEMP {Environment.GetEnvironmentVariable("TEMP")}  TMP {Environment.GetEnvironmentVariable("TMP")}");
             L($"PATH {Environment.GetEnvironmentVariable("PATH")}");
-            var netDir = Path.Combine(Path.GetTempPath(), ".net", Brand.Name);
-            if (Directory.Exists(netDir))
-                foreach (var d in Directory.GetDirectories(netDir))
-                {
-                    var files = Directory.GetFiles(d);
-                    L($"extraction dir {d}: {files.Length} files; vcruntime140_cor3.dll present: {files.Any(f => Path.GetFileName(f).Equals("vcruntime140_cor3.dll", StringComparison.OrdinalIgnoreCase))}");
-                }
-            else L($"no bundle extraction dir {netDir}");
-            string shim = Path.Combine(AppContext.BaseDirectory, "DirectWriteForwarder.dll");
-            L($"shim exists {File.Exists(shim)}: {shim}");
-            foreach (var name in new[] { "vcruntime140_cor3.dll", "msvcp140_cor3.dll", "vcruntime140.dll", "msvcp140.dll", "DirectWriteForwarder.dll" })
-            {
-                SetLastError(0);
-                var h = LoadLibraryW(name);
-                L($"LoadLibrary('{name}') -> 0x{h.ToInt64():X} lastError {Marshal.GetLastWin32Error()}");
-                if (h != IntPtr.Zero) FreeLibrary(h);
-            }
-            try { var asm = System.Reflection.Assembly.LoadFrom(shim); L($"Assembly.LoadFrom(shim) ok: {asm.FullName} location {asm.Location}"); }
-            catch (Exception ex) { L($"Assembly.LoadFrom(shim) FAILED: {ex}"); }
-            try { var cr = System.Windows.Automation.CacheRequest.Current; L($"UIA CacheRequest.Current ok: {cr}"); }
+            try { var root = Uia.Element.Root(); L($"UI Automation ok: desktop root '{root.Name}', {root.FindAll(TreeScope.TreeScope_Children, Uia.True(), WindowsCache.Value).Count} top-level elements"); }
             catch (Exception ex) { L($"UIA init FAILED: {ex}"); }
         }
         catch (Exception ex) { sb.AppendLine("diag failed: " + ex); }
@@ -406,7 +375,13 @@ internal static class Cli
 
     // ---- UI Automation helpers ------------------------------------------------
 
-    static AutomationElement WaitForWindow(Process gui, int seconds)
+    // Cache requests: what each Find reads for its elements.
+    static readonly Lazy<IUIAutomationCacheRequest> NamesCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId }, null, full: false));
+    static readonly Lazy<IUIAutomationCacheRequest> WindowsCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId, UIA_PROPERTY_ID.UIA_NativeWindowHandlePropertyId }, null, full: false));
+    static readonly Lazy<IUIAutomationCacheRequest> TabsCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId, UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId }, new[] { UIA_PATTERN_ID.UIA_SelectionItemPatternId }, full: true));
+    static readonly Lazy<IUIAutomationCacheRequest> ButtonsCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId, UIA_PROPERTY_ID.UIA_ControlTypePropertyId, UIA_PROPERTY_ID.UIA_IsEnabledPropertyId, UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId, UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId }, new[] { UIA_PATTERN_ID.UIA_InvokePatternId }, full: true));
+
+    static Uia.Element WaitForWindow(Process gui, int seconds)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
         string last = "main window handle not created yet";
@@ -418,9 +393,9 @@ internal static class Cli
                 if (gui.HasExited) throw new InvalidOperationException("the GUI exited during startup");
                 if (gui.MainWindowHandle != IntPtr.Zero)
                 {
-                    var win = AutomationElement.FromHandle(gui.MainWindowHandle);
+                    var win = Uia.Element.FromHandle(gui.MainWindowHandle);
                     // the control tree is only usable once the main view is built
-                    var tabs = win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+                    var tabs = win.FindAll(TreeScope.TreeScope_Descendants, Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_TabItemControlTypeId), TabsCache.Value);
                     last = $"{tabs.Count} navigation TabItems (need 6)";
                     if (tabs.Count >= 6) return win;
                 }
@@ -435,16 +410,15 @@ internal static class Cli
         throw new TimeoutException($"the OCCT main window did not become ready ({last})");
     }
 
-    static List<string> Texts(AutomationElement win)
+    static List<string> Texts(Uia.Element win)
     {
         var names = new List<string>();
         try
         {
-            var all = win.FindAll(TreeScope.Descendants, Condition.TrueCondition);
-            foreach (AutomationElement e in all)
+            foreach (var e in win.FindAll(TreeScope.TreeScope_Descendants, Uia.True(), NamesCache.Value))
             {
-                string? n = null;
-                try { n = e.Current.Name; } catch { }
+                string n;
+                try { n = e.Name; } catch { continue; }
                 if (!string.IsNullOrEmpty(n)) names.Add(n);
             }
         }
@@ -453,63 +427,51 @@ internal static class Cli
     }
 
     // The left navigation rail is a column of TabItems; the first one is "Stability Test".
-    static bool SelectStabilityTab(AutomationElement win)
+    static bool SelectStabilityTab(Uia.Element win)
     {
-        var wr = win.Current.BoundingRectangle;
-        var tabs = win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
-        var nav = new List<AutomationElement>();
-        foreach (AutomationElement t in tabs)
+        var wr = win.Bounds;
+        var tabs = win.FindAll(TreeScope.TreeScope_Descendants, Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_TabItemControlTypeId), TabsCache.Value);
+        var nav = new List<Uia.Element>();
+        foreach (var t in tabs)
         {
-            var r = t.Current.BoundingRectangle;
-            if (!t.Current.IsOffscreen && r.Height > 40 && r.Width > 40 && r.Left - wr.Left < 190) nav.Add(t);
+            var r = t.Bounds;
+            if (!t.IsOffscreen && r.bottom - r.top > 40 && r.right - r.left > 40 && r.left - wr.left < 190) nav.Add(t);
         }
-        nav.Sort((a, b) => a.Current.BoundingRectangle.Top.CompareTo(b.Current.BoundingRectangle.Top));
+        nav.Sort((a, b) => a.Bounds.top.CompareTo(b.Bounds.top));
         if (nav.Count == 0) return false;
-        if (nav[0].TryGetCurrentPattern(SelectionItemPattern.Pattern, out var p))
-        {
-            if (!(nav[0].GetCurrentPattern(SelectionItemPattern.Pattern) as SelectionItemPattern)!.Current.IsSelected)
-                ((SelectionItemPattern)p).Select();
-            return true;
-        }
-        return false;
+        var p = nav[0].Pattern<IUIAutomationSelectionItemPattern>(UIA_PATTERN_ID.UIA_SelectionItemPatternId);
+        if (p is null) return false;
+        if (!(bool)p.CurrentIsSelected) p.Select();
+        return true;
     }
 
-    static AutomationElement? FindStartButton(AutomationElement win)
+    static Uia.Element? FindStartButton(Uia.Element win)
     {
-        var btns = win.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "START"));
-        foreach (AutomationElement b in btns)
+        var btns = win.FindAll(TreeScope.TreeScope_Descendants, Uia.NameIs("START", false), ButtonsCache.Value);
+        foreach (var b in btns)
         {
-            var r = b.Current.BoundingRectangle;
-            if (b.Current.ControlType == ControlType.Button && !b.Current.IsOffscreen && b.Current.IsEnabled && r.Height > 20 && r.Width > 60)
+            var r = b.Bounds;
+            if (b.ControlType == UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId && !b.IsOffscreen && b.IsEnabled && r.bottom - r.top > 20 && r.right - r.left > 60)
                 return b;
         }
         return null;
     }
 
-    static void CaptureWindow(Process gui, string path)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        SetProcessDPIAware();
-        GetWindowRect(gui.MainWindowHandle, out var r);
-        using var bmp = new Bitmap(Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top));
-        using var g = Graphics.FromImage(bmp);
-        var hdc = g.GetHdc();
-        PrintWindow(gui.MainWindowHandle, hdc, 2);
-        g.ReleaseHdc(hdc);
-        bmp.Save(path, ImageFormat.Png);
-    }
+    static void CaptureWindow(Process gui, string path) => Capture.Window(gui.MainWindowHandle, path);
 
     // Free / Personal edition: before each test OCCT shows the "Enjoying OCCT?" window, which
     // waits for its own Start button (after the edition's countdown has enabled it). A user
     // presses that button; so does the runner. Nothing else about the window is touched.
     // The dialog is a separate top-level window, so it is looked up from the desktop root.
-    static AutomationElement? FindNagDialog()
+    static Uia.Element? FindNagDialog()
     {
-        var wins = AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window));
-        foreach (AutomationElement w in wins)
+        var wins = Uia.Element.Root().FindAll(TreeScope.TreeScope_Children, Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_WindowControlTypeId), WindowsCache.Value);
+        foreach (var w in wins)
         {
-            string? n; try { n = w.Current.Name; } catch { continue; }
-            if (n.StartsWith("Enjoying OCCT", StringComparison.OrdinalIgnoreCase)) return w;
+            string n; try { n = w.Name; } catch { continue; }
+            if (!n.StartsWith("Enjoying OCCT", StringComparison.OrdinalIgnoreCase)) continue;
+            var h = w.WindowHandle;
+            return h == IntPtr.Zero ? null : Uia.Element.FromHandle(h);
         }
         return null;
     }
@@ -519,7 +481,7 @@ internal static class Cli
     // (the main window's button is "START", so the case-sensitive match tells them apart).
     // The in-tree fallback is only used when the dialog's text is on screen, so no unrelated
     // "Start" button elsewhere in the window is ever pressed.
-    static string? PressNagStart(AutomationElement win, bool dialogTextSeen)
+    static string? PressNagStart(Uia.Element win, bool dialogTextSeen)
     {
         var dlg = FindNagDialog();
         if (dlg is not null)
@@ -531,17 +493,15 @@ internal static class Cli
         return PressStartIn(win, exactCase: true);
     }
 
-    static string? PressStartIn(AutomationElement root, bool exactCase = false)
+    static string? PressStartIn(Uia.Element root, bool exactCase = false)
     {
-        var btns = root.FindAll(TreeScope.Descendants, new AndCondition(
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-            new PropertyCondition(AutomationElement.NameProperty, "Start", exactCase ? PropertyConditionFlags.None : PropertyConditionFlags.IgnoreCase)));
-        foreach (AutomationElement b in btns)
+        var btns = root.FindAll(TreeScope.TreeScope_Descendants, Uia.And(Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId), Uia.NameIs("Start", !exactCase)), ButtonsCache.Value);
+        foreach (var b in btns)
         {
-            bool enabled; string name;
-            try { enabled = b.Current.IsEnabled; name = b.Current.Name; } catch { continue; }
-            if (!enabled) return $"shown, waiting (button '{name}' not enabled yet)";
-            if (b.TryGetCurrentPattern(InvokePattern.Pattern, out var ip)) { ((InvokePattern)ip).Invoke(); return $"pressed '{name}'"; }
+            string name = b.Name;
+            if (!b.IsEnabled) return $"shown, waiting (button '{name}' not enabled yet)";
+            var ip = b.Pattern<IUIAutomationInvokePattern>(UIA_PATTERN_ID.UIA_InvokePatternId);
+            if (ip is not null) { ip.Invoke(); return $"pressed '{name}'"; }
             return $"shown, but '{name}' has no Invoke pattern";
         }
         return null;
@@ -692,7 +652,7 @@ internal static class Cli
             Say($"main window ready ({(sw.Elapsed - pStart).TotalSeconds:N0}s)");
             if (!SelectStabilityTab(win)) throw new InvalidOperationException("could not select the Stability Test tab");
             WriteState(o, "starting", "pressing_start");
-            AutomationElement? start = null;
+            Uia.Element? start = null;
             deadline = DateTime.UtcNow.AddSeconds(15);
             while (start is null)
             {
@@ -702,8 +662,8 @@ internal static class Cli
                 if (start is null) Thread.Sleep(300);
             }
             var runSw = Stopwatch.StartNew();
-            if (!start.TryGetCurrentPattern(InvokePattern.Pattern, out var ip)) throw new InvalidOperationException("START has no Invoke pattern");
-            ((InvokePattern)ip).Invoke();
+            var startInvoke = start.Pattern<IUIAutomationInvokePattern>(UIA_PATTERN_ID.UIA_InvokePatternId) ?? throw new InvalidOperationException("START has no Invoke pattern");
+            startInvoke.Invoke();
             Say("START pressed");
             WriteState(o, "running", "watching");
 
@@ -821,7 +781,8 @@ internal static class Cli
             {
                 try
                 {
-                    if (win.TryGetCurrentPattern(WindowPattern.Pattern, out var wp)) ((WindowPattern)wp).Close();
+                    var wp = win.Pattern<IUIAutomationWindowPattern>(UIA_PATTERN_ID.UIA_WindowPatternId);
+                    if (wp is not null) wp.Close();
                     else gui.CloseMainWindow();
                 }
                 catch { }

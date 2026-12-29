@@ -63,19 +63,19 @@ You need **Windows 10 or 11 x64**, an interactive desktop and [your own OCCT ins
 
 | Asset | Size | Runtime and application files |
 |---|---:|---|
-| `occt-cli-1.0.0.zip` | 63.5 MiB | Self-contained; no separate runtime required. Keep `occt-cli.exe` and the seven `.dll` files together (Microsoft's UI Automation native components). |
-| `occt-cli-1.0.0-slim.zip` | 0.1 MiB | `occt-cli.exe` only as application code. Requires the [Windows x64 .NET 11 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). |
+| `occt-cli-1.0.0.zip` | 33.3 MiB | Self-contained: a single `occt-cli.exe`, no separate runtime and no DLLs. |
+| `occt-cli-1.0.0-slim.zip` | 0.1 MiB | `occt-cli.exe` only as application code. Requires the [Windows x64 .NET 11 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). |
 
 Both ZIPs also contain `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/` with .NET and System.Drawing.Common licence texts and notices.
 
 **Check before extracting.** Run `Get-FileHash .\occt-cli-1.0.0*.zip -Algorithm SHA256` in PowerShell. Match the appropriate digest below and compare the ZIP entries with the asset list above. The [release audit](analysis/audit_cli.ps1) lists the self-contained folder allowlist. A matching hash identifies the published archive; filenames alone cannot authenticate its contents.
 
 ```text
-60D922D5D73CDB5A5F8B106136FC297110051B758DC351DCA2046155F53A5948  occt-cli-1.0.0.zip
-7FF97CD80AA3AEF420C7CE86E7C044152B932FC3AB097107B65013D22B9EEA79  occt-cli-1.0.0-slim.zip
+49E30F6C998A21FEAF566F3CDFEB55AFC0CFDA8BE7D0A9520FC10E482B50B314  occt-cli-1.0.0.zip
+9FA8AF3EE4F894C0845ACE4A630F9A3124468B77D388DED325893F67EBF5A4C7  occt-cli-1.0.0-slim.zip
 ```
 
-Extract into a separate folder. Copy the application files for your chosen ZIP (`occt-cli.exe` and, from the full ZIP, the seven `.dll` files) **beside your `OCCT.exe`** (and `license.okl` - paid editions only - if you have one). The runner looks in its own directory for both. Keep the notices. The exported schedule can live elsewhere.
+Extract into a separate folder. Copy `occt-cli.exe` from your chosen ZIP **beside your `OCCT.exe`** (and `license.okl` - paid editions only - if you have one). The runner looks in its own directory for both. Keep the notices. The exported schedule can live elsewhere.
 
 ## Quick start: CLI
 
@@ -159,7 +159,7 @@ Describe the export, start it, then pass `run_id` to `occt_wait` until `finished
 
 Only one run can be active. The runner relies on English status text and window layout; OCCT updates can break recognition. Under load, UI reads can delay progress and timeout checks. A fault indication with a clock stalled for over eight seconds can end a run early. By default the runner can terminate the GUI if it fails to close within 20 seconds. OCCT's Personal editions run one test per launch, so the runner itself chains the periods of a multi-period schedule, one OCCT session each.
 
-The full ZIP keeps Microsoft's UI Automation native files (seven `.dll`) next to the executable: the OS loader resolves them from the application directory, so keep the files together.
+UI Automation is provided by Windows itself, so the full package is a single executable with no DLLs and no separate runtime.
 
 ### Verification matrix
 
@@ -176,7 +176,7 @@ Author's checks: OCCT **18.0.4.99**, Personal, unmodified; one-minute periods; l
 | Missing `EulaVersion` | Explanatory refusal before OCCT started, exit 2. No acceptance written or update preference changed. |
 | `--screenshot`, `--report-dir`, `--keep-open` | PNG written; report folder created (0 files on a clean run); OCCT and the runner stayed open until OCCT was closed, then exit 0. |
 | Terminal from a non-elevated prompt | One UAC prompt; the elevated run's progress was relayed and the run completed (`Completed`, exit 0 path; an earlier failing run showed the relay returning its exit code). |
-| Machine without WPF native files on its `PATH` | UI Automation initialises with the full package. |
+| Clean `PATH` (no developer tools on it) | UI Automation initialises and the run completes with the full package. |
 | MCP | Start → wait (exit 0), stop (exit 4 within 4 seconds), immediate restart and list runs. No OCCT window left behind. Server started from a non-elevated client. |
 | Free edition | “Enjoying OCCT?” before each test. The runner waited for OCCT to enable **Start**, then pressed it. Countdown, one-hour cap and locked certificates unchanged. |
 
