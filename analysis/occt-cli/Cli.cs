@@ -67,7 +67,7 @@ internal static class Cli
             L($"exe {Environment.ProcessPath}  cwd {Environment.CurrentDirectory}");
             L($"TEMP {Environment.GetEnvironmentVariable("TEMP")}  TMP {Environment.GetEnvironmentVariable("TMP")}");
             L($"PATH {Environment.GetEnvironmentVariable("PATH")}");
-            try { var root = Uia.Element.Root(); L($"UI Automation ok: desktop root '{root.Name}', {root.FindAll(TreeScope.TreeScope_Children, Uia.True(), WindowsCache.Value).Count} top-level elements"); }
+            try { var root = Uia.Element.Root(); L($"UI Automation ok: desktop root '{root.Name}', {root.FindAll(TreeScope.TreeScope_Children, Uia.True(), Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId, UIA_PROPERTY_ID.UIA_NativeWindowHandlePropertyId }, null, full: false)).Count} top-level elements"); }
             catch (Exception ex) { L($"UIA init FAILED: {ex}"); }
         }
         catch (Exception ex) { sb.AppendLine("diag failed: " + ex); }
@@ -280,20 +280,7 @@ internal static class Cli
     // (<TestType>Config) with the user's last-used values, so only TestType has to change.
     // Not offered: GpuCompute (Enterprise+ only - on other editions OCCT silently runs the
     // CPU + RAM test instead), the legacy Gpu3d (migrated to GpuUnreal by OCCT).
-    internal static readonly (string name, string type, string block)[] Tests =
-    {
-        ("cpu", "CpuOcct", "CpuOcctConfig"),                  // CPU + RAM
-        ("cpu-only", "CpuOnlyOcct", "CpuOnlyOcctConfig"),
-        ("linpack", "CpuLinpack", "CpuLinpackConfig"),
-        ("memory", "Memtest", "MemoryConfig"),
-        ("3d", "GpuUnreal", "GpuUnrealConfig"),               // 3D Adaptive
-        ("3d-adaptive", "GpuUnreal", "GpuUnrealConfig"),
-        ("vram", "Vram", "VramConfig"),
-        ("power", "PowerSupply", "PowerSupplyConfig"),
-        ("storage", "Storage", "StorageConfig"),
-        ("monitoring", "MonitoringOnly", "MonitoringOnlyConfig"),
-        ("combined", "Combined", "CombinedConfig"),
-    };
+    internal static readonly (string name, string type, string block)[] Tests = ConfigRules.Tests.Select(t => (t.name, t.type, t.block)).ToArray();
 
     // Builds the profile config from the user's export: optional test / duration override. Returns
     // (json, reportFolder, scheduleLength). Everything else is copied exactly as the user
@@ -310,6 +297,7 @@ internal static class Cli
         {
             var want = o.Test.Trim();
             var found = Tests.FirstOrDefault(t => t.name.Equals(want, StringComparison.OrdinalIgnoreCase) || t.type.Equals(want, StringComparison.OrdinalIgnoreCase));
+            if (found == default && ConfigRules.Alias3d.Contains(want.ToLowerInvariant())) found = Tests.First(t => t.type == "GpuUnreal");
             if (found == default) throw new ArgumentException($"unknown test '{o.Test}' (use: {string.Join(", ", Tests.Select(t => t.name))})");
             test = found;
         }
@@ -318,10 +306,16 @@ internal static class Cli
         bool anyInfiniteOverride = o.Duration is not null && overrideSpan is null;   // --duration infinite
         TimeSpan total = TimeSpan.Zero;
         bool anyInfinite = false;
+        int periodNo = 0;
         if (root["StabilitySchedule"] is JsonObject sched && sched["Periods"] is JsonArray periods)
         {
             foreach (var p in periods.OfType<JsonObject>())
             {
+                periodNo++;
+                // OCCT discards a config with a TestType it does not know and silently starts
+                // with its defaults (and its licence agreement): refuse it here, before anything starts
+                if (ConfigRules.TestTypeProblem(p["TestType"]?.GetValue<string>()) is { } problem)
+                    throw new ArgumentException($"period {periodNo}: {problem}");
                 if (overrideSpan is { } span)
                 {
                     p["Duration"] = span.ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
@@ -373,13 +367,8 @@ internal static class Cli
         return n;
     }
 
-    // ---- UI Automation helpers ------------------------------------------------
-
-    // Cache requests: what each Find reads for its elements.
-    static readonly Lazy<IUIAutomationCacheRequest> NamesCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId }, null, full: false));
-    static readonly Lazy<IUIAutomationCacheRequest> WindowsCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId, UIA_PROPERTY_ID.UIA_NativeWindowHandlePropertyId }, null, full: false));
-    static readonly Lazy<IUIAutomationCacheRequest> TabsCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId, UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId }, new[] { UIA_PATTERN_ID.UIA_SelectionItemPatternId }, full: true));
-    static readonly Lazy<IUIAutomationCacheRequest> ButtonsCache = new(() => Uia.Cache(new[] { UIA_PROPERTY_ID.UIA_NamePropertyId, UIA_PROPERTY_ID.UIA_ControlTypePropertyId, UIA_PROPERTY_ID.UIA_IsEnabledPropertyId, UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId, UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId }, new[] { UIA_PATTERN_ID.UIA_InvokePatternId }, full: true));
+    // ---- window side helpers -----------------------------------------------------
+    // (the UI Automation calls themselves live in RunUi.cs / Uia.cs; every one is bounded)
 
     static Uia.Element WaitForWindow(Process gui, int seconds)
     {
@@ -395,117 +384,38 @@ internal static class Cli
                 {
                     var win = Uia.Element.FromHandle(gui.MainWindowHandle);
                     // the control tree is only usable once the main view is built
-                    var tabs = win.FindAll(TreeScope.TreeScope_Descendants, Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_TabItemControlTypeId), TabsCache.Value);
-                    last = $"{tabs.Count} navigation TabItems (need 6)";
-                    if (tabs.Count >= 6) return win;
+                    var tabs = new UiSession(win).CountNavTabs();
+                    last = $"{tabs} navigation TabItems (need {UiSession.NavTabItems})";
+                    if (tabs >= UiSession.NavTabItems) return win;
                 }
             }
-            catch (Exception ex) when (ex is not InvalidOperationException)
+            catch (UiaFailure f)
             {
-                last = $"{ex.GetType().Name}: {ex.Message}";
-                if (!_windowWaitErrorLogged) { _windowWaitErrorLogged = true; Program.LogFile("cli: window-wait error detail: " + ex.ToString().ReplaceLineEndings(" | ")); }
+                last = f.ToString();
+                if (!_windowWaitErrorLogged) { _windowWaitErrorLogged = true; Program.LogFile("cli: window-wait error detail: " + f.ToString()); }
             }
             Thread.Sleep(400);
         }
         throw new TimeoutException($"the OCCT main window did not become ready ({last})");
     }
 
-    static List<string> Texts(Uia.Element win)
+    // a bounded UI Automation step that may fail while OCCT's UI thread is busy: retried, not fatal
+    static bool Retry(Func<bool> step, int attempts, int delayMs, string what)
     {
-        var names = new List<string>();
-        try
+        for (int i = 1; ; i++)
         {
-            foreach (var e in win.FindAll(TreeScope.TreeScope_Descendants, Uia.True(), NamesCache.Value))
-            {
-                string n;
-                try { n = e.Name; } catch { continue; }
-                if (!string.IsNullOrEmpty(n)) names.Add(n);
-            }
+            try { if (step()) return true; }
+            catch (UiaFailure f) { if (i >= attempts) Program.LogFile($"cli: {what}: {f}"); }
+            if (i >= attempts) return false;
+            Thread.Sleep(delayMs);
         }
-        catch { /* transient COM error while the UI rebuilds; retry next tick */ }
-        return names;
-    }
-
-    // The left navigation rail is a column of TabItems; the first one is "Stability Test".
-    static bool SelectStabilityTab(Uia.Element win)
-    {
-        var wr = win.Bounds;
-        var tabs = win.FindAll(TreeScope.TreeScope_Descendants, Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_TabItemControlTypeId), TabsCache.Value);
-        var nav = new List<Uia.Element>();
-        foreach (var t in tabs)
-        {
-            var r = t.Bounds;
-            if (!t.IsOffscreen && r.bottom - r.top > 40 && r.right - r.left > 40 && r.left - wr.left < 190) nav.Add(t);
-        }
-        nav.Sort((a, b) => a.Bounds.top.CompareTo(b.Bounds.top));
-        if (nav.Count == 0) return false;
-        var p = nav[0].Pattern<IUIAutomationSelectionItemPattern>(UIA_PATTERN_ID.UIA_SelectionItemPatternId);
-        if (p is null) return false;
-        if (!(bool)p.CurrentIsSelected) p.Select();
-        return true;
-    }
-
-    static Uia.Element? FindStartButton(Uia.Element win)
-    {
-        var btns = win.FindAll(TreeScope.TreeScope_Descendants, Uia.NameIs("START", false), ButtonsCache.Value);
-        foreach (var b in btns)
-        {
-            var r = b.Bounds;
-            if (b.ControlType == UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId && !b.IsOffscreen && b.IsEnabled && r.bottom - r.top > 20 && r.right - r.left > 60)
-                return b;
-        }
-        return null;
     }
 
     static void CaptureWindow(Process gui, string path) => Capture.Window(gui.MainWindowHandle, path);
 
-    // Free / Personal edition: before each test OCCT shows the "Enjoying OCCT?" window, which
-    // waits for its own Start button (after the edition's countdown has enabled it). A user
-    // presses that button; so does the runner. Nothing else about the window is touched.
-    // The dialog is a separate top-level window, so it is looked up from the desktop root.
-    static Uia.Element? FindNagDialog()
-    {
-        var wins = Uia.Element.Root().FindAll(TreeScope.TreeScope_Children, Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_WindowControlTypeId), WindowsCache.Value);
-        foreach (var w in wins)
-        {
-            string n; try { n = w.Name; } catch { continue; }
-            if (!n.StartsWith("Enjoying OCCT", StringComparison.OrdinalIgnoreCase)) continue;
-            var h = w.WindowHandle;
-            return h == IntPtr.Zero ? null : Uia.Element.FromHandle(h);
-        }
-        return null;
-    }
+    // the TestType of the single period a session runs (for the started-test check)
+    static string? TestTypeOf(string json) => (JsonNode.Parse(json) as JsonObject)?["StabilitySchedule"]?["Periods"]?[0]?["TestType"]?.GetValue<string>();
 
-    // null = no dialog; otherwise what happened. Searched twice: as its own top-level window
-    // (title "Enjoying OCCT?") and, failing that, as an in-tree button named exactly "Start"
-    // (the main window's button is "START", so the case-sensitive match tells them apart).
-    // The in-tree fallback is only used when the dialog's text is on screen, so no unrelated
-    // "Start" button elsewhere in the window is ever pressed.
-    static string? PressNagStart(Uia.Element win, bool dialogTextSeen)
-    {
-        var dlg = FindNagDialog();
-        if (dlg is not null)
-        {
-            var r = PressStartIn(dlg);
-            if (r is not null) return r;
-        }
-        if (!dialogTextSeen) return null;
-        return PressStartIn(win, exactCase: true);
-    }
-
-    static string? PressStartIn(Uia.Element root, bool exactCase = false)
-    {
-        var btns = root.FindAll(TreeScope.TreeScope_Descendants, Uia.And(Uia.ControlTypeIs(UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId), Uia.NameIs("Start", !exactCase)), ButtonsCache.Value);
-        foreach (var b in btns)
-        {
-            string name = b.Name;
-            if (!b.IsEnabled) return $"shown, waiting (button '{name}' not enabled yet)";
-            var ip = b.Pattern<IUIAutomationInvokePattern>(UIA_PATTERN_ID.UIA_InvokePatternId);
-            if (ip is not null) { ip.Invoke(); return $"pressed '{name}'"; }
-            return $"shown, but '{name}' has no Invoke pattern";
-        }
-        return null;
-    }
 
     // ---- main flow ------------------------------------------------------------
 
@@ -521,6 +431,18 @@ internal static class Cli
     // feature), so a config with several periods is chained here: period by period, in order,
     // each in its own OCCT session, until one fails or the run is stopped.
     static int RunAll(Options o)
+    {
+        // The runner only polls, so above-normal priority for the runner's own process keeps its
+        // timing reliable while OCCT loads every core. OCCT is started by the shell with its
+        // normal priority class (only idle / below-normal parents are inherited), so the test's
+        // own scheduling - and its measurement - is untouched.
+        var before = ProcessPriorityClass.Normal;
+        try { var proc = Process.GetCurrentProcess(); before = proc.PriorityClass; proc.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
+        try { return RunAllCore(o); }
+        finally { try { Process.GetCurrentProcess().PriorityClass = before; } catch { } }
+    }
+
+    static int RunAllCore(Options o)
     {
         var sw = Stopwatch.StartNew();
         var toolDir = AppContext.BaseDirectory;
@@ -620,6 +542,7 @@ internal static class Cli
         Engine.Start?.Invoke(launcher);
 
         Process? gui = null;
+        UiSession? ui = null;
         try
         {
             // 1. GUI process
@@ -646,125 +569,46 @@ internal static class Cli
             }
             if (StopFlag(o)) throw new OperationCanceledException("stopped before the window was ready");
 
-            // 3. window ready, Stability Test tab, START
+            // 3. window ready, Stability Test tab, START. Every UI Automation call is bounded and
+            //    retried: a busy UI thread delays the start, it does not fail the launch.
             WriteState(o, "starting", "waiting_window");
             var win = WaitForWindow(gui, 60);
+            ui = new UiSession(win);
             Say($"main window ready ({(sw.Elapsed - pStart).TotalSeconds:N0}s)");
-            if (!SelectStabilityTab(win)) throw new InvalidOperationException("could not select the Stability Test tab");
+            if (!Retry(ui.SelectStabilityTab, 10, 500, "selecting the Stability Test tab")) throw new InvalidOperationException("could not select the Stability Test tab");
             WriteState(o, "starting", "pressing_start");
             Uia.Element? start = null;
             deadline = DateTime.UtcNow.AddSeconds(15);
+            string lastStartError = "";
             while (start is null)
             {
-                start = FindStartButton(win);
+                try { start = ui.FindStartButton(); lastStartError = ""; }
+                catch (UiaFailure f) { lastStartError = $" ({f})"; }
                 if (start is null && DateTime.UtcNow > deadline)
-                    throw new InvalidOperationException("no enabled START button found; on-screen texts: " + string.Join(" | ", Texts(win).Where(t => t.Length < 60).Take(12)));
+                {
+                    string shown;
+                    try { shown = string.Join(" | ", ui.ReadPanel().Where(t => t.Length < 60).Take(12)); }
+                    catch (UiaFailure f) { shown = $"(the panel is unreadable: {f})"; }
+                    throw new InvalidOperationException("no enabled START button found; on-screen texts: " + shown);
+                }
                 if (start is null) Thread.Sleep(300);
             }
             var runSw = Stopwatch.StartNew();
-            var startInvoke = start.Pattern<IUIAutomationInvokePattern>(UIA_PATTERN_ID.UIA_InvokePatternId) ?? throw new InvalidOperationException("START has no Invoke pattern");
-            startInvoke.Invoke();
+            if (!Retry(() => { ui.PressStart(start); return true; }, 3, 500, "pressing START")) throw new InvalidOperationException("START could not be pressed (UI Automation gave no answer)");
             Say("START pressed");
             WriteState(o, "running", "watching");
 
-            // 4. watch the run
-            bool seenStarted = false;
-            string? endStatus = null, lastClock = null;
-            int errors = -1;
-            int exit = Ok;
-            double lastProgressAt = -100;
-            // A crashing test is NOT followed by a closing "Schedule - ..." line: the log ends at a red
-            // "CPU - Crashed", the headline becomes "Crashed" and the clock freezes. So a fault line or
-            // error count plus a clock that stopped advancing for 8 s also ends the run.
-            bool faultSeen = false, faultEnd = false;
-            string? faultLine = null, lastElapsed = null;
-            double lastClockChangeAt = 0;
-            string? failure = null;
-            int nagPresses = 0;
-            string? lastNagNote = null;
-            string? lastTotal = null;
-            double unreadStarted = 0, lastPollAt = 0;
-            while (true)
-            {
-                Thread.Sleep(1000);
-                gui.Refresh();
-                if (StopFlag(o)) { exit = Stopped; endStatus = "Stopped by user"; Say("stop requested"); break; }
-                if (gui.HasExited) { exit = GuiDied; failure = "the GUI exited during the run"; break; }
-                var texts = Texts(win);
-                // Free edition: the "Enjoying OCCT?" window waits for its own Start button before
-                // each test. Press it (once per appearance) - the edition's countdown is respected.
-                var nag = PressNagStart(win, texts.Any(n => n.StartsWith("Enjoying OCCT", StringComparison.OrdinalIgnoreCase)));
-                if (nag is not null)
-                {
-                    if (nag.StartsWith("pressed")) { nagPresses++; Say($"edition dialog: {nag} (occurrence {nagPresses})"); }
-                    else if (nag != lastNagNote) { lastNagNote = nag; Say($"edition dialog: {nag}"); }
-                }
-                var clocks = texts.Where(n => Regex.IsMatch(n, @"^\d\d:\d\d:\d\d$")).ToList();
-                foreach (var n in texts)
-                {
-                    var mf = Regex.Match(n, @"^.+ - (?:Crashed|Error|Errors|Failed|Failure|Timed out)$");
-                    if (mf.Success || n.Equals("Crashed", StringComparison.OrdinalIgnoreCase)) { faultSeen = true; faultLine ??= n; }
-                    // Any "Schedule - <status>" line proves the schedule started; a closing status
-                    // ends the run. ("Started" itself may be missed while the GUI is busy.)
-                    var m = Regex.Match(n, @"^Schedule - (.+)$");
-                    if (m.Success)
-                    {
-                        if (m.Groups[1].Value.Equals("Started", StringComparison.OrdinalIgnoreCase)) seenStarted = true;
-                        else { seenStarted = true; endStatus = m.Groups[1].Value; }
-                    }
-                    if (n.Equals("No errors detected", StringComparison.OrdinalIgnoreCase)) errors = Math.Max(errors, 0);
-                    var me = Regex.Match(n, @"(\d+)\s+(?:WHEA\s+)?errors?\s+detected|(\d+)\s+error\(s\)\s+found");
-                    if (me.Success) errors = Math.Max(errors, int.Parse(me.Groups[1].Success ? me.Groups[1].Value : me.Groups[2].Value));
-                    if (Regex.IsMatch(n, @"^\d\d:\d\d:\d\d$")) lastClock = n;
-                }
-                if (endStatus is not null) break;
-                // The "did not start" window only counts time the status panel was actually
-                // readable without a start: a UIA read can block for tens of seconds while the
-                // GUI is busy and come back empty - that is not evidence of a stalled schedule.
-                var now = runSw.Elapsed.TotalSeconds;
-                if (texts.Count > 0 && !seenStarted) unreadStarted += now - lastPollAt;
-                lastPollAt = now;
-                if (clocks.Count > 0 && clocks[0] != lastElapsed) { lastElapsed = clocks[0]; lastClockChangeAt = now; }
-                if (faultSeen && seenStarted && lastElapsed is not null && now - lastClockChangeAt > 8)
-                { endStatus = faultLine; faultEnd = true; break; }
-                int startWindow = Engine.Ready is null ? 45 : 30;   // the free edition's own countdown delays the first test
-                if (!seenStarted && unreadStarted > startWindow)
-                {
-                    failure = $"the schedule did not start within {startWindow} s; on-screen texts: " + string.Join(" | ", texts.Where(t => t.Length < 60).Take(40));
-                    exit = Failed; break;
-                }
-                if (runSw.Elapsed > runTimeout) { exit = Timeout; failure = $"timed out after {runTimeout:hh\\:mm\\:ss}"; break; }
-                // progress roughly every 15 s: the monitoring view shows "elapsed" and (while running) "total"
-                if (clocks.Count > 0) lastClock = clocks[0];
-                if (clocks.Count > 1) lastTotal = clocks[1];
-                if (runSw.Elapsed.TotalSeconds - lastProgressAt >= 15)
-                {
-                    lastProgressAt = runSw.Elapsed.TotalSeconds;
-                    Say($"running... elapsed={clocks.ElementAtOrDefault(0) ?? "?"}{(clocks.Count > 1 ? " total=" + clocks[1] : "")} errors={(errors < 0 ? "none reported" : errors)}");
-                }
-                WriteState(o, "running", seenStarted ? "watching" : "countdown", clocks.ElementAtOrDefault(0), clocks.Count > 1 ? clocks[1] : null, errors < 0 ? null : errors, statusText: seenStarted ? "Started" : "starting");
-            }
-            Thread.Sleep(2500);   // let the final status settle
-            var finalClocks = new List<string>();
-            foreach (var n in Texts(win))
-            {
-                var m = Regex.Match(n, @"^Schedule - (.+)$");
-                if (m.Success && !m.Groups[1].Value.Equals("Started", StringComparison.OrdinalIgnoreCase)) endStatus = m.Groups[1].Value;
-                if (n.Equals("No errors detected", StringComparison.OrdinalIgnoreCase)) errors = Math.Max(errors, 0);
-                var me = Regex.Match(n, @"(\d+)\s+(?:WHEA\s+)?errors?\s+detected|(\d+)\s+error\(s\)\s+found");
-                if (me.Success) errors = Math.Max(errors, int.Parse(me.Groups[1].Success ? me.Groups[1].Value : me.Groups[2].Value));
-                if (Regex.IsMatch(n, @"^\d\d:\d\d:\d\d$")) finalClocks.Add(n);
-            }
-            if (finalClocks.Count > 0) lastClock = finalClocks[0] + (finalClocks.Count > 1 ? "/" + finalClocks[1] : "");
-            else if (lastClock is not null) lastClock += lastTotal is null ? "" : "/" + lastTotal;
+            // 4. watch the run. RunWatcher never takes an unreadable status panel for the end of
+            //    the run: under CPU load OCCT's UI thread starves and UI Automation calls block
+            //    or fail, while the test itself runs on. Only a readable final status, the process
+            //    exiting, a stop request or the timeout end it.
+            var spec = new RunSpec { Schedule = schedule, RunTimeout = runTimeout, StartWindowSeconds = Engine.Ready is null ? 45 : 30, TestType = TestTypeOf(json) };
+            var outcome = RunWatcher.Watch(ui, new GuiView(gui), spec, new LoopControl(o, runSw), Say,
+                (st, ph, el, tot, err, txt, msg) => WriteState(o, st, ph, el, tot, err, statusText: txt, message: msg));
+            int exit = outcome.Exit, errors = outcome.Errors;
+            string? endStatus = outcome.EndStatus, lastClock = outcome.Clock, failure = outcome.Failure;
+            if (outcome.ResultUnknown) Say("RESULT UNKNOWN: the status panel stayed unreadable to the end, so no result is claimed");
 
-            if (exit == Ok)
-            {
-                if (endStatus.Equals("Completed", StringComparison.OrdinalIgnoreCase)) exit = errors > 0 ? Errors : Ok;
-                else if (endStatus.StartsWith("Stopped", StringComparison.OrdinalIgnoreCase)) exit = Stopped;
-                else exit = Errors;
-            }
-            if (faultEnd) exit = Errors;
             Say($"schedule ended: status={endStatus ?? "(none)"} errors={(errors < 0 ? "unknown" : errors)} clock={lastClock ?? "?"}");
             if (failure is not null)
             {
@@ -781,11 +625,10 @@ internal static class Cli
             {
                 try
                 {
-                    var wp = win.Pattern<IUIAutomationWindowPattern>(UIA_PATTERN_ID.UIA_WindowPatternId);
-                    if (wp is not null) wp.Close();
-                    else gui.CloseMainWindow();
+                    ui.Close();
+                    if (!gui.WaitForExit(3000)) gui.CloseMainWindow();
                 }
-                catch { }
+                catch { try { gui.CloseMainWindow(); } catch { } }
                 if (!gui.WaitForExit(20000)) { gui.Kill(); Say("GUI did not close politely; terminated"); }
                 else Say("OCCT closed");
             }
@@ -828,5 +671,17 @@ internal static class Cli
             Program.StopRequested = true;
             Engine.Stop?.Invoke();
         }
+    }
+
+    // what RunWatcher sees of the GUI process and of time / stop requests
+    sealed class GuiView(Process gui) : IGui
+    {
+        public bool HasExited { get { gui.Refresh(); return gui.HasExited; } }
+    }
+    sealed class LoopControl(Options o, Stopwatch runSw) : ILoop
+    {
+        public bool StopRequested => StopFlag(o);
+        public void Sleep(int milliseconds) => Thread.Sleep(milliseconds);
+        public TimeSpan Elapsed => runSw.Elapsed;
     }
 }

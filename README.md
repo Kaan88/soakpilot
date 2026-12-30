@@ -64,15 +64,15 @@ You need **Windows 10 or 11 x64**, an interactive desktop and [your own OCCT ins
 | Asset | Size | Runtime and application files |
 |---|---:|---|
 | `occt-cli-1.0.0.zip` | 33.3 MiB | Self-contained: a single `occt-cli.exe`, no separate runtime and no DLLs. |
-| `occt-cli-1.0.0-slim.zip` | 0.1 MiB | `occt-cli.exe` only as application code. Requires the [Windows x64 .NET 11 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). |
+| `occt-cli-1.0.0-slim.zip` | 0.2 MiB | `occt-cli.exe` only as application code. Requires the [Windows x64 .NET 11 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). |
 
 Both ZIPs also contain `README.txt`, `LICENSE.txt`, `NOTICES.txt` and `licenses/` with the .NET runtime's licence texts and notices.
 
 **Check before extracting.** Run `Get-FileHash .\occt-cli-1.0.0*.zip -Algorithm SHA256` in PowerShell. Match the appropriate digest below and compare the ZIP entries with the asset list above. The [release audit](analysis/audit_cli.ps1) lists the self-contained folder allowlist. A matching hash identifies the published archive; filenames alone cannot authenticate its contents.
 
 ```text
-31621F1744D86CF549A4FB7A98C3B3F141BF7BE9E7A422CC588FE3FFCBC01ECE  occt-cli-1.0.0.zip
-FF538C5CA53110841E1CAD051D3E923B1C20A0F60D3331F83FB6520CADA9FEF6  occt-cli-1.0.0-slim.zip
+F3060DA745A01319CAEB4F4801F7159AFCA6344D3C931851258C06890A70D894  occt-cli-1.0.0.zip
+6F3053E064F223F194F33554407B98F4813810980046A05B41CE3D87D1B9CF59  occt-cli-1.0.0-slim.zip
 ```
 
 Extract into a separate folder. Copy `occt-cli.exe` from your chosen ZIP **beside your `OCCT.exe`** (and `license.okl` - paid editions only - if you have one). The runner looks in its own directory for both. Keep the notices. The exported schedule can live elsewhere.
@@ -157,7 +157,11 @@ Describe the export, start it, then pass `run_id` to `occt_wait` until `finished
 
 ## Limits and known issues
 
-Only one run can be active. The runner relies on English status text and window layout; OCCT updates can break recognition. Under load, UI reads can delay progress and timeout checks. A fault indication with a clock stalled for over eight seconds can end a run early. By default the runner can terminate the GUI if it fails to close within 20 seconds. OCCT's Personal editions run one test per launch, so the runner itself chains the periods of a multi-period schedule, one OCCT session each.
+Only one run can be active. The runner relies on English status text and window layout; OCCT updates can break recognition. A fault indication with a clock stalled for over eight seconds can end a run early. By default the runner can terminate the GUI if it fails to close within 20 seconds. OCCT's Personal editions run one test per launch, so the runner itself chains the periods of a multi-period schedule, one OCCT session each.
+
+**Under heavy load.** A CPU-heavy test can starve OCCT's own UI thread, so reading the status panel through UI Automation fails or blocks for minutes while the test itself runs on. The runner treats that as temporary: every UI Automation call is bounded (short connection and transaction timeouts, and a caller-side wait), a failed read is logged and retried, and an unreadable panel never counts as the end of the run or as "did not start". The run ends only on a readable final status, the OCCT process exiting, a stop request or the timeout — stop requests and `--timeout` are checked without UI Automation, so they work while a read is blocked. If the panel is still unreadable when the timeout passes, the outcome is `result unknown` (exit 3) with its own message: never a pass, never a launch failure. During a run the runner raises its own process to above-normal priority; OCCT's processes keep the priority the shell gives them, so the measurement is untouched.
+
+**Configs OCCT would not take.** A `TestType` OCCT does not know (the memory test is `Memtest`) makes OCCT discard the whole config, start with its defaults and show its licence agreement. The runner refuses such a config before anything starts (exit 2; MCP's `occt_describe_config` lists the problems), never accepts the licence agreement, and fails a run whose started test or total time differs from what was requested.
 
 UI Automation is provided by Windows itself, so the full package is a single executable with no DLLs and no separate runtime.
 
@@ -195,7 +199,9 @@ Author's checks: OCCT **18.0.4.99**, Personal, unmodified; one-minute periods; l
 
 ## Development
 
-In `analysis/occt-cli/`, `Program.cs` dispatches commands and handles logging and launch; `Cli.cs` prepares the profile and operates the GUI; `Mcp.cs` implements the server and run records; `Brand.cs` derives the executable and log names; `Engine.cs` declares optional callbacks that remain unset in this project.
+In `analysis/occt-cli/`, `Program.cs` dispatches commands and handles logging and launch; `Cli.cs` prepares the profile and drives a session's phases; `Watcher.cs` holds the run loop's decisions (what ends a run, what an unreadable panel means, the started-test check) and OCCT's `TestType` rules, with everything external behind small interfaces; `RunUi.cs` and `Uia.cs` are the window side — every UI Automation call bounded, the status panel read with one cached FindAll per second, the edition and licence dialogs found by window title; `Capture.cs` writes screenshots; `Mcp.cs` implements the server and run records; `Brand.cs` derives the executable and log names; `Engine.cs` declares optional callbacks that remain unset in this project.
+
+`analysis/occt-cli.tests/` exercises the run loop with a fake UI Automation layer, a fake GUI process and a fake clock — no OCCT, no packages: `dotnet run -c Release` prints one line per scenario (a read that throws `0x80040201` several times and recovers, one that blocks until the call timeout, one that never recovers, the process exiting while the panel is unreadable, a stop request while it is unreadable, the licence agreement, a started test or total that differs from the request) and exits 1 on any failure.
 
 From the repository root on Windows with the .NET 11 SDK, publish either variant:
 
@@ -204,7 +210,7 @@ dotnet publish .\analysis\occt-cli\occt-cli.csproj -c Release -r win-x64 --self-
 dotnet publish .\analysis\occt-cli\occt-cli.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o .\out\slim
 ```
 
-The pre-release [audit script](analysis/audit_cli.ps1) reports source markers, native imports, dependencies, uncompressed binary strings (and, when `-ControlProject` points at another build of the same runner, against that control, which must light up), bundle entries and the self-contained release folder allowlist. Review the reported matches; the script does not certify both ZIPs. The project's only direct native imports are `GetWindowRect`, `PrintWindow`, `SetProcessDPIAware` and `CreateHardLinkW`.
+The pre-release [audit script](analysis/audit_cli.ps1) reports source markers, native imports, dependencies, uncompressed binary strings (and, when `-ControlProject` points at another build of the same runner, against that control, which must light up), bundle entries and the self-contained release folder allowlist. Review the reported matches; the script does not certify both ZIPs. The project's only direct native imports are the window-capture calls (`GetWindowRect`, `PrintWindow`, `SetProcessDPIAware`, `CreateCompatibleDC`, `CreateDIBSection`, `SelectObject`, `DeleteObject`, `DeleteDC`), the window-title lookups (`EnumWindows`, `GetWindowTextW`, `IsWindowVisible`) and `CreateHardLinkW`; UI Automation itself is reached through COM.
 
 For contributions, include the OCCT version, UI language, expected result and observed exit code. Remove personal paths and notes from logs. Keep OCCT files, licence files and profiles out of submissions.
 

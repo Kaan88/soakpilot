@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unit tests for the run loop's decisions (RunWatcher) with a fake UI Automation layer, a
+       fake GUI process and a fake clock. No OCCT, no UI Automation, no NuGet packages:
+       `dotnet run -c Release` prints one line per test and exits 1 on any failure. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>occt-cli-tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\occt-cli\Watcher.cs" Link="Watcher.cs" />
+  </ItemGroup>
+</Project>

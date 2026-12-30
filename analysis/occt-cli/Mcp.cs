@@ -220,7 +220,7 @@ internal static class Mcp
         if (Tools.Count > 0) return;
         Tools["occt_info"] = ("OCCT runner information", "What this server does, where runs are stored, whether a run is active, the installed OCCT version and what a run does to the edition's limits.",
             Schema(new JsonObject()), Info);
-        Tools["occt_describe_config"] = ("Describe an OCCT config", "Lists the stability periods (test type, duration, infinite flag, key settings) of an OCCT.config.json without running anything.",
+        Tools["occt_describe_config"] = ("Describe an OCCT config", "Lists the stability periods (test type, duration, infinite flag, key settings) of an OCCT.config.json without running anything. Unknown TestType values are listed under problems; occt_start_run refuses such a config, because OCCT would discard it and start with its defaults (the memory test's TestType is Memtest).",
             Schema(new JsonObject { ["path"] = Str("Path to an OCCT.config.json exported from the OCCT GUI") }, "path"), DescribeConfig);
         Tools["occt_start_run"] = ("Start a stability run", "Starts an OCCT stability schedule unattended: OCCT opens, START is pressed through UI Automation, the status panel is watched, OCCT is closed at the end. Optional test and duration override every period of the config. " + InstructionLine + " Returns at once with a run id; follow it with occt_wait or occt_get_status.",
             Schema(new JsonObject
@@ -316,8 +316,11 @@ internal static class Mcp
                 entry[name] = summary;
             }
             list.Add(entry);
+            // what the run would refuse before anything starts
+            if (ConfigRules.TestTypeProblem(p["TestType"]?.GetValue<string>()) is { } problem) entry["problem"] = problem;
             i++;
         }
+        var problems = list.OfType<JsonObject>().Where(e => e["problem"] is not null).Select(e => $"period {e["index"]}: {e["problem"]!.GetValue<string>()}").ToArray();
         var data = new JsonObject
         {
             ["path"] = Path.GetFullPath(path),
@@ -326,6 +329,9 @@ internal static class Mcp
             ["period_count"] = periods.Count,
             ["total_duration"] = anyInfinite ? null : total.ToString(@"hh\:mm\:ss"),
             ["any_infinite"] = anyInfinite,
+            // false = occt_start_run refuses this config (OCCT would discard it and start with its defaults)
+            ["launchable"] = problems.Length == 0,
+            ["problems"] = new JsonArray(problems.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
         };
         return (Pretty(data), data);
     }
