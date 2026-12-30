@@ -107,6 +107,8 @@ Author's checks on unmodified OCCT 18.0.4.99 Personal, one-minute periods, light
 ## Known limits
 
 - OCCT needs an interactive desktop. Run one schedule at a time.
-- English control names and status text can change with OCCT updates. Under load, progress may arrive late or skip an interval.
+- English control names and status text can change with OCCT updates.
+- A CPU-heavy test can starve OCCT's own UI thread, so the status panel cannot be read for a while. The runner keeps the run going, reads again, and ends only on a readable final status, the OCCT process exiting, a stop request or the timeout; if the panel is still unreadable at the timeout it reports `result unknown` (exit 3). Stop requests and `--timeout` work while a read is blocked.
+- A config with a `TestType` OCCT does not know (the memory test is `Memtest`) is refused before launch (exit 2); a run whose started test or total time differs from the request is failed, and OCCT's licence agreement is reported, never accepted.
 - A non-elevated caller gets one UAC request per run.
 - The profile normally uses hard links. If linking fails, the runner copies the files locally. Keep the profile private.

@@ -182,6 +182,7 @@ Author's checks: OCCT **18.0.4.99**, Personal, unmodified; one-minute periods; l
 | Terminal from a non-elevated prompt | One UAC prompt; the elevated run's progress was relayed and the run completed (`Completed`, exit 0 path; an earlier failing run showed the relay returning its exit code). |
 | Clean `PATH` (no developer tools on it) | UI Automation initialises and the run completes with the full package. |
 | MCP | Start → wait (exit 0), stop (exit 4 within 4 seconds), immediate restart and list runs. No OCCT window left behind. Server started from a non-elevated client. |
+| Run-loop unit tests (`analysis/occt-cli.tests`, fake UI Automation layer) | 11 scenarios, 33 checks: repeated `0x80040201` then recovery, blocked until the call timeout, never recovers → `result unknown` (exit 3), process exit while unreadable, stop while unreadable, licence agreement, started test / total mismatch, pending read, did-not-start counting, TestType rules. |
 | Free edition | “Enjoying OCCT?” before each test. The runner waited for OCCT to enable **Start**, then pressed it. Countdown, one-hour cap and locked certificates unchanged. |
 
 **Not verified:** the `cpu-only`, `linpack`, `power`, `storage` and `combined` tests; other OCCT versions; non-English UI languages.
